@@ -301,6 +301,7 @@ window.SW_I18N.en = {
     "Fett": "Fat",
     "Mahlzeiten planen": "Plan meals",
     "Berechnet mit {k} kg ({s})": "Calculated with {k} kg ({s})",
+    "Gramm pro kg mit Bezugsgewicht {r} kg": "grams per kg based on reference weight {r} kg",
     "Für einen neuen Zyklus das Startdatum neu setzen.": "Reset the start date for a new cycle.",
     "Orientierungswerte, keine medizinische Beratung.": "Guide values, not medical advice.",
     "5 Mahlzeiten am Tag": "5 meals a day",
