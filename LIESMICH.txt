@@ -1,20 +1,7 @@
-SWEAT4 v62 – Vereine & Trainer
+SWEAT4 v63 – Einladung anzeigen
 
-Hochladen (Repository Sweat4/sweat4), vorher Backup machen:
-  index.html, sw.js, vereine.js   (vereine.js ist neu)
-Der Briefkasten (Worker) bleibt unverändert.
+Hochladen (Repository Sweat4/sweat4): vereine.js und sw.js ersetzen.
+index.html bleibt (v62).
 
-Erste Schritte:
-1. Startseite → „Vereine & Trainer“ → Vereine verwalten → Verein anlegen.
-2. Im Verein: Mannschaft anlegen, Trainer anlegen (Mannschaften ankreuzen).
-3. Spieler zuordnen: bestehenden Kunden wählen, Verein + Mannschaft, Einwilligung bestätigen.
-4. Beim Trainer: Spieler auf „Freigegeben“ stellen, sichtbare Felder wählen.
-5. Trainerzugänge erstellen → Link + Einmal-Code GETRENNT an den Trainer schicken.
-   Der Trainer öffnet den Link auf SEINEM Handy (iPhone: erst zum Home-Bildschirm),
-   gibt den Code ein und wählt sein eigenes Passwort. Die Einladung gilt 7 Tage und nur einmal.
-
-Wichtig:
-- Spieler, die schon eingeladen sind, bekommen automatisch ein Update (für die Nachrichten des Vereinstrainers).
-- Die Daten des Vereinstrainers werden aktualisiert, solange deine App geöffnet ist (alle 2 Min.)
-  und sofort bei jeder Änderung an Freigaben oder Zugängen.
-- Freigabe entziehen / Zugang deaktivieren / widerrufen wirkt sofort beim nächsten Abgleich des Trainergeräts.
+Vereine & Trainer -> Trainerzugaenge erstellen -> "Einladung anzeigen" (oder beim Trainer selbst).
+Sichtbar, solange die Einladung offen ist (nicht eingeloest, nicht abgelaufen).

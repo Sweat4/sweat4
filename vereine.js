@@ -322,7 +322,7 @@
     return head('Trainerzugänge erstellen', 'Persönlicher Einladungslink') + `<main class="wrap view">${noBox()}
       <div class="card stack"><div class="muted" style="font-size:14px;line-height:1.45">So funktioniert es:<br>1. Verein, Mannschaft und Trainer anlegen, Spieler freigeben.<br>2. „Zugang erstellen“ – du bekommst einen <b>Link</b> und einen <b>Einmal-Code</b>.<br>3. Link und Code getrennt an den Trainer schicken (z. B. Link per WhatsApp, Code mündlich).<br>4. Der Trainer öffnet den Link, gibt den Code ein und wählt sein eigenes Passwort. Danach ist die Einladung verbraucht.</div></div>
       <div class="card list-card" style="margin-top:12px">${list.length ? list.map(c => `<div class="list-link"><div class="grow"><b>${esc(c.name)}</b><div class="muted" style="font-size:13px">${esc((club(c.clubId) || {}).name || '–')} · ${tag(ST_LABEL[c.status], ST_CLS[c.status])}${c.inv && c.status === 'invited' ? ` · gültig bis ${fmtTs(c.inv.exp)}` : ''}</div></div>
-        ${c.status === 'active' ? `<a class="btn btn-sm btn-ghost" href="#/vereine/trainer-detail/${c.id}">Details</a>` : `<button class="btn btn-sm btn-primary" data-action="vr-invite" data-id="${c.id}">${c.status === 'invited' ? 'Neue Einladung' : c.status === 'paused' ? 'Aktivieren' : 'Zugang erstellen'}</button>`}</div>`).join('') : '<div class="empty" style="padding:14px">Lege zuerst einen Vereinstrainer an.</div>'}</div></main>`;
+        ${c.status === 'active' ? `<a class="btn btn-sm btn-ghost" href="#/vereine/trainer-detail/${c.id}">Details</a>` : invOpen(c) ? `<div class="stack" style="gap:6px"><button class="btn btn-sm btn-primary" data-action="vr-inv-show" data-id="${c.id}">Einladung anzeigen</button><button class="btn btn-sm btn-ghost" data-action="vr-invite" data-id="${c.id}">Neue Einladung</button></div>` : `<button class="btn btn-sm btn-primary" data-action="vr-invite" data-id="${c.id}">${c.status === 'invited' ? 'Neue Einladung' : c.status === 'paused' ? 'Aktivieren' : 'Zugang erstellen'}</button>`}</div>`).join('') : '<div class="empty" style="padding:14px">Lege zuerst einen Vereinstrainer an.</div>'}</div></main>`;
   }
   function viewCoach(id) {
     const co = coach(id); if (!co) return null;
@@ -335,6 +335,7 @@
         ${co.lastSeen ? `<br>Zuletzt geöffnet: ${fmtTs(co.lastSeen)}` : ''}${co.sentAt ? `<br>Daten zuletzt übertragen: ${fmtTs(co.sentAt)}` : ''}</div>
         <div class="grid2"><button class="btn btn-ghost" data-action="vr-coach-edit" data-id="${id}">${ic('edit', 18)} Bearbeiten</button>
           ${co.status === 'revoked' ? '' : co.status === 'active' || co.status === 'invited' ? `<button class="btn btn-ghost" data-action="vr-coach-pause" data-id="${id}">Deaktivieren</button>` : `<button class="btn btn-primary" data-action="vr-invite" data-id="${id}">${co.status === 'paused' ? 'Aktivieren' : 'Zugang erstellen'}</button>`}</div>
+        ${invOpen(co) ? `<button class="btn btn-primary btn-block" data-action="vr-inv-show" data-id="${id}">Einladung anzeigen (Link + Code)</button>` : ''}
         ${co.status === 'invited' ? `<button class="btn btn-ghost btn-block" data-action="vr-invite" data-id="${id}">Neue Einladung erstellen</button>` : ''}
         ${co.status !== 'revoked' && co.key ? `<button class="btn btn-text btn-block down" data-action="vr-coach-revoke" data-id="${id}">Zugang widerrufen (endgültig)</button>` : ''}</div>
       <section class="section"><div class="section-h"><h2>Was der Trainer sehen darf</h2></div><div class="card stack">
@@ -458,6 +459,7 @@
     await VR.syncAll(true);
     showInvite(x);
   }
+  const invOpen = co => !!(co && co.status === 'invited' && co.inv && co.inv.code && !co.inv.used && co.inv.exp > Date.now());
   VR.inviteLink = co => `${location.href.split('#')[0]}#/vereins-zugang/${co.id}/${encodeURIComponent(boxUrl())}`;
   function showInvite(co) {
     const link = VR.inviteLink(co); UI.invite = link; VR.inviteCode = co.inv.code;
@@ -492,6 +494,9 @@
     'vr-invite': async el => { if (adminOnly()) return; const co = coach(el.dataset.id); if (!co) return;
       if (co.status === 'invited' && !(await confirmDialog('Neue Einladung erstellen?', 'Die bisherige Einladung wird dadurch ungültig.', { ok: 'Neue Einladung' }))) return;
       el.disabled = true; try { await inviteCoach(co); render(); } catch (e) { toast(e.message); } el.disabled = false; },
+    'vr-inv-show': el => { if (adminOnly()) return; const co = coach(el.dataset.id); if (!co) return;
+      if (!invOpen(co)) return toast(co && co.status === 'active' ? 'Die Einladung wurde bereits eingelöst.' : 'Die Einladung ist abgelaufen – bitte eine neue erstellen.');
+      showInvite(co); },
     'vr-code-copy': () => { const c = VR.inviteCode; if (!c) return; (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject()).then(() => toast('Code kopiert ✓'), () => toast('Kopieren nicht möglich')); },
     'vr-coach-pause': async el => { if (adminOnly()) return; const C = cfg(), co = C.coaches.find(x => x.id === el.dataset.id); if (!co) return;
       if (!(await confirmDialog('Trainerzugang deaktivieren?', `<b>${esc(co.name)}</b> verliert sofort den Zugriff auf alle Spieler und kann keine Nachrichten mehr senden. Du kannst den Zugang später wieder aktivieren (neue Einladung nötig).`, { ok: 'Deaktivieren', danger: true }))) return;
