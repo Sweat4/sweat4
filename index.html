@@ -992,6 +992,7 @@ details.exd>*:not(summary){margin:0 16px 14px}
 <script src="uebungen-medien.js"></script>
 <script src="lebensmittel.js"></script>
 <script src="sprache-en.js"></script>
+<script src="vereine.js"></script>
 <script>
 'use strict';
 /* =====================================================================
@@ -1895,6 +1896,7 @@ function viewHome() {
     ${CareDash(rows)}
     ${coachDash(rows)}
     <a class="list-link card" href="#/meine-plaene" style="margin:12px 0">${ic('edit', 20)}<div class="grow"><b>Meine Trainingspläne</b><div class="muted" style="font-size:13px">${all('templates').length} gespeicherte ${all('templates').length === 1 ? 'Vorlage' : 'Vorlagen'} – wiederverwenden für neue Kunden</div></div><span class="muted">›</span></a>
+    ${VR.homeTile()}
     <div class="search-row">
       <label class="search">${ic('search')}<input id="search" type="search" placeholder="Kunden suchen …" value="${esc(UI.search)}" autocomplete="off"></label>
       <button class="btn btn-primary" data-action="new-client">${ic('plus')}<span class="hide-xs">Kunde</span></button>
@@ -1911,7 +1913,7 @@ function viewHome() {
         <button class="btn btn-primary btn-big" data-action="new-client">${ic('plus', 22)} Ersten Kunden anlegen</button>
         <button class="btn btn-text" style="margin-top:12px" data-action="demo">Beispieldaten laden (zum Ausprobieren)</button>
         <a class="btn btn-ghost btn-block" style="margin-top:14px" href="#/kunde-setup">${T('Ich bin Kunde – Zugang einrichten')}</a>
-      </div>`}
+      </div>${VR.homeEmptyCard()}`}
     <a class="privacy-pill" href="#/data">${ic('lock', 16)} Daten bleiben lokal auf diesem Gerät</a>
     ${LegalLinks()}
   </main>`;
@@ -2393,6 +2395,7 @@ async function fillStorageInfo() {
 function render() {
   flushSave();
   if (lockGate()) return;
+  if (typeof VR !== 'undefined' && VR.isCoach()) return VR.renderCoach();   // Vereinstrainer-Gerät: eigene, reine Leseansicht
   const route = location.hash.slice(1) || '/', p = route.split('/').filter(Boolean);
   const app = document.getElementById('app'); let html = null;
   disposeDetail3D();
@@ -2688,6 +2691,7 @@ const A = {
     if (!await confirmDialog(T('Kunde löschen?'), `<b>${esc(c.name)}</b> und alle zugehörigen Daten (Trainingsplan und <b>${n}</b> Trainings) werden endgültig gelöscht.<br><br>Tipp: Erstelle vorher ein Backup.`, { ok: T('Endgültig löschen'), danger: true })) return;
     all('plans').filter(p => p.clientId === c.id).forEach(p => { daysOf(p.id).forEach(d => { exercisesOf(d.id).forEach(e => del('exercises', e.id)); del('days', d.id); }); del('plans', p.id); });
     sessionsOf(c.id, false, true, 'all').forEach(s => del('sessions', s.id)); del('clients', c.id);
+    if (c.club) { VR.log('player-remove', { clientId: c.id, name: c.name, info: 'Kunde gelöscht' }); VR.syncAll(true).catch(() => {}); }   // Vereinstrainer sehen ihn sofort nicht mehr
     toast(T('Kunde gelöscht')); go('/');
   },
   'start-training': async el => {
@@ -5175,6 +5179,7 @@ function viewClientHome() {
     <div id="box-banner">${boxBanner()}</div>
     <div class="hero">${avatar(c, 'xl')}<div class="grow"><h1>${T('Willkommen zurück, {n}', { n: esc(first) })} 👋</h1>${c.goals ? `<div class="muted" style="margin-top:4px">🎯 ${esc(c.goals)}</div>` : ''}</div></div>
     ${ClientMsgCard(cid)}
+    ${VR.clientCard()}
     ${IntakeCard(c)}
     ${ZYM() ? ZYM().homeCard(c) : ''}
     ${MyWeekCard(c)}
@@ -5376,6 +5381,7 @@ async function clientPackage(cid) {
   const c = S.clients.get(cid), plans = all('plans').filter(p => p.clientId === cid), pids = new Set(plans.map(p => p.id));
   const days = all('days').filter(d => pids.has(d.planId)), dids = new Set(days.map(d => d.id));
   const cc = { ...c, notes: '' }; delete cc.access; delete cc.run;
+  VR.stripClient(cc, c);   // Vereinsdaten nie ans Kundengerät – nur die eigenen Nachrichtenkanäle (ohne Schreibschlüssel)
   if (c.runPlan) { const r = rpOf(c); cc.runPlan = { pub: r.pub, test: r.test, decision: r.decision ? { level: r.decision.level, at: r.decision.at, testSid: r.decision.testSid } : null }; }
   const photos = (await DB.photosOfClient(cid)).filter(p => p.clientId === cid);
   return { clientId: cid, clientName: c.name, exportedAt: new Date().toISOString(),
@@ -5424,7 +5430,7 @@ async function setupFromFile(file, code, opts = {}) {
   const meta = [{ id: 'role', value: 'client', clientId: pkg.clientId, since: Date.now() }, lock, { id: 'pkgInfo', exportedAt: pkg.exportedAt, boxV: opts.boxV || 0 }];
   if (boxU) meta.push({ id: 'box', url: boxU }); const upM = S.meta.get('boxUp'); if (upM) meta.push(upM);
   if (pkg.notify) meta.push({ id: 'notify', ch: pkg.notify });
-  for (const k of ['msgV', 'pushCh', 'pushOn', 'lang', 'pushPrivate', 'pushSeen', 'badge', 'cycle', 'cycleHide', 'msgNotify', 'msgNotified']) { const m = S.meta.get(k); if (m && role.value === 'client') meta.push(m); }
+  for (const k of ['msgV', 'pushCh', 'pushOn', 'lang', 'pushPrivate', 'pushSeen', 'badge', 'cycle', 'cycleHide', 'msgNotify', 'msgNotified', 'coachMsgs', 'coachPeek']) { const m = S.meta.get(k); if (m && role.value === 'client') meta.push(m); }
   // Nachrichten zusammenführen (lokal noch nicht übertragene Nachrichten und Lesebestätigungen bleiben erhalten)
   const msgs = new Map((pkg.data.messages || []).filter(m => m.clientId === pkg.clientId).map(m => [m.id, m]));
   if (role.value === 'client') for (const m of all('messages')) { const o = msgs.get(m.id); if (m.clientId === pkg.clientId && (!o || (m.readAt && !o.readAt) || (m.updatedAt || 0) > (o.updatedAt || 0))) msgs.set(m.id, o ? { ...o, readAt: o.readAt || m.readAt } : m); }
@@ -5543,6 +5549,7 @@ async function boxFetchReturn(cid, silent) {
   else if (r.msgNew.length) { /* Ton + Hinweis kommen von MSGN */ }
   else if (!silent) toast(T('{n}: {a} neue, {b} aktualisierte Trainings', { n: c.name, a: r.neu, b: r.upd }) + (r.meals ? ' · ' + T('Mahlzeiten aktualisiert') : ''));
   render();
+  if (S.clients.get(cid) && S.clients.get(cid).club) VR.syncSoon();   // Vereinstrainer sehen neue Einheiten beim nächsten Abgleich
 }
 function boxAutoFetch(cid, every = 120000) {
   if (!boxUrl() || isClientMode()) return; const t = Date.now();
@@ -5553,6 +5560,7 @@ function boxAutoFetch(cid, every = 120000) {
 async function careFetchAll(every = 120000) {
   if (!boxUrl() || isClientMode() || document.hidden) return;
   for (const c of all('clients')) if (c.access && c.access.code && c.access.boxSent && c.status !== 'inactive') await boxAutoFetch(c.id, every);
+  VR.syncSoon(800);   // Vereinstrainer: Einlösung, „zuletzt geöffnet“, aktuelle Daten
 }
 /* Kunde: neue Pläne prüfen + eigene Trainings automatisch hochladen */
 async function boxClientSync(force, quiet) {
@@ -5583,6 +5591,7 @@ async function boxClientSync(force, quiet) {
     } catch (e) { if (force && !quiet) toast(e.message); }
   }
   try { if (await boxClientMessages(cid)) { if (!MSGN.openChatCid()) render(); } } catch (e) {}   // Ton + Hinweis kommen von MSGN
+  try { if (await VR.clientSync(cid)) { if (!MSGN.openChatCid()) render(); } } catch (e) {}   // Nachrichten des Vereinstrainers
   const info = S.meta.get('pkgInfo') || {};
   const res = await boxGet(cid, BOX.code, 'down', info.boxV || 0).catch(e => { if (force) toast(e.message); return null; });
   BOX.pending = res && !res.missing ? res : null;
@@ -5599,6 +5608,7 @@ async function boxClientSync(force, quiet) {
 async function peekNextSel(cid, res) {
   const h = await readHeader(textFile(res.data)); if (h.kind !== 'client-package' || h.clientId !== cid) return false;
   const pkg = await decryptPayload(h, BOX.code); if (!pkg || pkg.clientId !== cid || !packageIsolated(pkg)) return false;
+  VR.peek(pkg);   // Vereinstrainer-Kanäle sofort übernehmen (entzogene Freigaben wirken ohne „Jetzt laden“)
   let ch = false;
   for (const pp of pkg.data.plans) {
     const lp = S.plans.get(pp.id), ns = pp.nextSel;
@@ -5614,12 +5624,12 @@ async function peekNextSel(cid, res) {
 /* Kunde: eigene Mitteilungen (neuer Plan, Wochenplan) – liegen nur auf diesem Gerät */
 function clientNote(type, key, at) { const cid = roleInfo().clientId; if (!cid) return; if (addEvent({ id: type + ':' + key, type, clientId: cid, at: at || Date.now() })) return true; }
 const clientNotes = () => all('events').filter(e => /^c-/.test(e.type)).sort((a, b) => (b.at || 0) - (a.at || 0));
-function clientUnread() { const cid = roleInfo().clientId; return (cid ? unreadFrom(cid, 'trainer').length : 0) + clientNotes().filter(e => !e.read).length; }
+function clientUnread() { const cid = roleInfo().clientId; return (cid ? unreadFrom(cid, 'trainer').length : 0) + clientNotes().filter(e => !e.read).length + VR.unread(); }
 function viewClientNotes() {
   const cid = roleInfo().clientId, msgs = msgsOf(cid).filter(m => m.from === 'trainer').slice(-30);
   const items = [...msgs.map(m => ({ at: m.at, unread: !m.readAt, icon: m.sessionId ? '📋' : '💬', title: m.sessionId ? T('Rückmeldung von deinem Trainer') : T('Nachricht von deinem Trainer'), sub: m.text.slice(0, 120), href: '#/nachrichten' })),
     ...clientNotes().map(e => ({ at: e.at, unread: !e.read, icon: e.type === 'c-week' ? '📅' : '🏋️', title: e.type === 'c-week' ? T('Dein Wochenplan wurde aktualisiert') : T('Neuer Trainingsplan von deinem Trainer'),
-      sub: e.type === 'c-week' ? T('Laufen & Training dieser Woche') : BOX.pending ? T('Tippe auf „Jetzt laden“') : T('Ist geladen'), href: e.type === 'c-week' ? `#/client/${cid}/lauf` : '#/' }))].sort((a, b) => b.at - a.at);
+      sub: e.type === 'c-week' ? T('Laufen & Training dieser Woche') : BOX.pending ? T('Tippe auf „Jetzt laden“') : T('Ist geladen'), href: e.type === 'c-week' ? `#/client/${cid}/lauf` : '#/' })), ...VR.clientNoteItems()].sort((a, b) => b.at - a.at);
   const html = topbar({ back: '/', title: T('Mitteilungen'), sub: TN(clientUnread(), '{n} ungelesen', '{n} ungelesen') }) + `<main class="wrap view">
     <div id="box-banner">${boxBanner()}</div>
     ${items.length ? `<div class="card list-card">${items.map(x => `<a class="list-link ev ${x.unread ? 'unread' : ''}" href="${x.href}"><span class="care-ic">${x.icon}</span><div class="grow"><div style="font-weight:${x.unread ? 700 : 500}">${esc(x.title)}</div>${x.sub ? `<div class="muted" style="font-size:13px">${esc(x.sub)}</div>` : ''}<div class="muted" style="font-size:12px">${fmtDateTs(x.at)} ${fmtTime(x.at)}</div></div>${x.unread ? '<span class="dot-new"></span>' : ''}</a>`).join('')}</div>`
@@ -7268,6 +7278,7 @@ function routeGuard(p) {
   const cid = roleInfo().clientId;
   if (p[0] === 'meldungen') return '/mitteilungen';
   if (p[0] === 'meine-plaene') return '/';   // Trainer-Katalog: auf Kundengeräten nicht erreichbar
+  if (p[0] === 'vereine') return '/';        // Vereinsverwaltung: nur Trainergerät
   if (p[0] === 'client') { if (p[1] !== cid || !p[2] || p[2] === 'check') return '/'; if (p[2] === 'plan') return `/client/${cid}/planview`; if (p[2] === 'nachrichten') return '/nachrichten'; }
   if ((p[0] === 'train' || p[0] === 'session' || p[0] === 'lauf') && S.sessions.get(p[1]) && S.sessions.get(p[1]).clientId !== cid) return '/';
   if (p[0] === 'check' && (!S.checks.get(p[1]) || S.checks.get(p[1]).clientId !== cid || p[2] === 'edit')) return '/';
@@ -7302,6 +7313,9 @@ function routeExtra(p) {
   if ((p[0] === 'train' || p[0] === 'session') && S.sessions.get(p[1]) && S.sessions.get(p[1]).kind === 'run') { const s = S.sessions.get(p[1]); return p[0] === 'train' && s.status === 'active' ? viewRunPlayer(s) : viewRunSession(s); }
   if (p[0] === 'check') { const ch = S.checks.get(p[1]); if (!ch) return null; const c = S.clients.get(ch.clientId); if (!c) return null; return p[2] === 'edit' ? viewCheckForm(c, ch) : viewCheck(ch); }
   if (p[0] === 'kunde-setup') return viewSetup(p[1], p[2] ? decodeURIComponent(p[2]) : '');
+  if (p[0] === 'vereine' && !isClientMode()) return VR.viewAdmin(p) || null;
+  if (p[0] === 'vereins-zugang') return VR.viewSetup(p[1], p[2] ? decodeURIComponent(p[2]) : '') || null;
+  if (p[0] === 'vereinsnachrichten' && isClientMode()) return VR.viewClientMsgs();
   if (p[0] === 'rechtliches') return viewLegal(p[1]);
   if (p[0] === 'data' && isClientMode()) return viewDataClient();
   return undefined;
@@ -7553,7 +7567,7 @@ setInterval(() => { if (document.hidden || LOCK.locked) return; if (isClientMode
 (async function init() {
   // Offline-Fähigkeit, sobald die App über eine Web-Adresse geöffnet wird
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
-  try { await DB.open(); await loadAll(); if ((S.meta.get('lang') || {}).value !== I18N.cur) put('meta', { id: 'lang', value: I18N.cur }); /* Sprache für Push-Texte im Service Worker */ if (S.meta.get('lock')) { LOCK.init = true; LOCK.locked = !(await sessionRestore()); } render(); setTimeout(pushUpgrade, 3000); }
+  try { await DB.open(); await loadAll(); if ((S.meta.get('lang') || {}).value !== I18N.cur) put('meta', { id: 'lang', value: I18N.cur }); /* Sprache für Push-Texte im Service Worker */ if (S.meta.get('lock')) { LOCK.init = true; LOCK.locked = !(await sessionRestore()); } VR.boot(); render(); setTimeout(pushUpgrade, 3000); }
   catch (e) {
     document.getElementById('app').innerHTML = `<main class="wrap"><div class="card" style="margin-top:30px"><h2>Speicher nicht verfügbar</h2>
       <p class="muted">Der Browser erlaubt keine lokale Datenbank (IndexedDB). Häufige Ursachen: privater/Inkognito-Modus oder eine Vorschau-Ansicht. Bitte öffne die Datei direkt in Chrome, Edge, Firefox oder Safari.</p>

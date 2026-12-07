@@ -1,17 +1,20 @@
-SWEAT4 APP v61 – Korrektur Ernährung bei starkem Übergewicht
+SWEAT4 v62 – Vereine & Trainer
 
-HOCHLADEN (Repository Sweat4/sweat4, ins Hauptverzeichnis, vorhandene Dateien ersetzen):
-  index.html, sprache-en.js, sw.js
+Hochladen (Repository Sweat4/sweat4), vorher Backup machen:
+  index.html, sw.js, vereine.js   (vereine.js ist neu)
+Der Briefkasten (Worker) bleibt unverändert.
 
-WAS GEÄNDERT IST
-1) Bezugsgewicht: Ab BMI 27 werden Eiweiß, Kohlenhydrate, Fett (und Wasser) nicht mehr mit dem
-   echten Gewicht gerechnet, sondern mit: Gewicht bei BMI 27 + ein Viertel des Gewichts darüber.
-   Der Bedarf wird weiter mit dem echten Gewicht berechnet.
-   Unten auf der Ernährungskarte steht dann: „Gramm pro kg mit Bezugsgewicht … kg“.
-2) Sicherheitsnetz Körperdefinition: Das Kalorienziel liegt nie über 95 / 90 / 85 % vom Bedarf
-   (Phase 1 / 2 / 3). Gekürzt wird über die Kohlenhydrate.
-Normalgewichtige Kunden (BMI bis 27) bekommen exakt dieselben Werte wie vorher (getestet).
+Erste Schritte:
+1. Startseite → „Vereine & Trainer“ → Vereine verwalten → Verein anlegen.
+2. Im Verein: Mannschaft anlegen, Trainer anlegen (Mannschaften ankreuzen).
+3. Spieler zuordnen: bestehenden Kunden wählen, Verein + Mannschaft, Einwilligung bestätigen.
+4. Beim Trainer: Spieler auf „Freigegeben“ stellen, sichtbare Felder wählen.
+5. Trainerzugänge erstellen → Link + Einmal-Code GETRENNT an den Trainer schicken.
+   Der Trainer öffnet den Link auf SEINEM Handy (iPhone: erst zum Home-Bildschirm),
+   gibt den Code ein und wählt sein eigenes Passwort. Die Einladung gilt 7 Tage und nur einmal.
 
-HINWEIS: Ohne Größe und Geburtsdatum kann kein Bedarf berechnet werden – dann rechnet die App bei Männern
-wie bisher. Bei allen Kunden Größe und Geburtsdatum im Profil eintragen.
-Nach dem Hochladen: App einmal ganz schließen und neu öffnen (Version sweat4-v61).
+Wichtig:
+- Spieler, die schon eingeladen sind, bekommen automatisch ein Update (für die Nachrichten des Vereinstrainers).
+- Die Daten des Vereinstrainers werden aktualisiert, solange deine App geöffnet ist (alle 2 Min.)
+  und sofort bei jeder Änderung an Freigaben oder Zugängen.
+- Freigabe entziehen / Zugang deaktivieren / widerrufen wirkt sofort beim nächsten Abgleich des Trainergeräts.
