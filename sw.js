@@ -1,5 +1,5 @@
 // SWEAT4 Trainer-Logbuch – Offline-Cache. Bei Updates VERSION erhöhen.
-const VERSION = 'sweat4-v63';
+const VERSION = 'sweat4-v65';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'uebungen-katalog.js', 'uebungen-medien.js', 'lebensmittel.js', 'sprache-en.js', 'zyklus.js', 'vereine.js', 'uebungen3d.js', 'three.min.js', 'figur3d.js', 'figur-m.glb', 'figur-w.glb', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 // Fehlende Dateien (z. B. Übungskatalog) dürfen die Installation nicht blockieren
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => Promise.all(FILES.map(f => c.add(f).catch(() => null)))).then(() => self.skipWaiting())); });

@@ -666,7 +666,7 @@
       await fetch(`${box}/box/${ia.id}/down`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Box-Token': ia.token }, body: used });
       const lock = await makeLock(pw), wrapped = await encryptPayload({ k: p.key, coachId }, pw, { kind: 'coach-key', v: 1 });
       await DB.replaceAll({ meta: [{ id: 'role', value: 'coach', coachId, since: Date.now() }, lock, { id: 'box', url: box }, { id: 'coachKey', text: wrapped }, { id: 'consent', at: Date.now() }, { id: 'lang', value: I18N.cur }] });
-      PH.clear(); await loadAll(); LOCK.init = true; LOCK.locked = false; BOX.code = pw; VR.K2 = p.key; await sessionStart(pw);
+      PH.clear(); await loadAll(); LOCK.init = true; LOCK.locked = false; BOX.code = pw; VR.K2 = p.key; VR.sessionCfg(); await sessionStart(pw);
       await coachHeartbeat(true);
       await VR.coachSync(true);
       toast('Willkommen! Dein Vereinszugang ist eingerichtet ✓'); go('/'); render();
@@ -793,6 +793,14 @@
     if (!VR._cs || Date.now() - VR._cs > 60000) { VR._cs = Date.now(); VR.coachSync(false).then(ch => { if (ch) renderCoach(); }).catch(() => {}); }
   }
   VR.renderCoach = renderCoach;
+  /* Vereinstrainer: einmal einrichten, danach angemeldet bleiben (30 Tage ohne Nutzung, höchstens 90 Tage) – das Handy selbst ist durch seine Sperre geschützt */
+  VR.sessionCfg = () => { if (isCoach()) { SESSION.IDLE = 30 * 864e5; SESSION.MAX = 90 * 864e5; } };
+  VR.viewLock = () => `<main class="wrap view lockv"><div class="home-logo">${LOGO_FULL}</div>
+    <form data-form="unlock" class="card stack"><div class="row"><span class="accent">${ic('lock', 22)}</span><h2 style="font-size:19px">Vereinszugang</h2></div>
+      <div class="muted" style="font-size:14px">Gib <b>dein eigenes Passwort</b> ein, das du beim Einrichten gewählt hast. Den Einmal-Code brauchst du nicht mehr.</div>
+      <input name="code" type="password" class="input" placeholder="Dein Passwort" autocomplete="current-password" autofocus>
+      <button class="btn btn-primary btn-big">Entsperren</button><div id="lock-err" class="down" style="font-size:14px"></div></form>
+    <button class="btn btn-text btn-block" style="margin-top:10px" data-action="lock-forgot">Passwort vergessen?</button></main>`;
   const COACH = {
     'vc-refresh': async () => { try { const ch = await VR.coachSync(true); renderCoach(); toast(ch ? 'Aktualisiert ✓' : 'Alles aktuell ✓'); } catch (e) { toast(e.message); } },
     'vc-team-msg': () => go('/team-nachricht'),

@@ -980,6 +980,7 @@ details.exd>*:not(summary){margin:0 16px 14px}
 .msg-card{display:block;margin:12px 0 4px;padding:14px 16px;color:inherit}
 .msg-card.new{border-color:var(--accent);background:linear-gradient(0deg,var(--accent-soft),var(--accent-soft)),var(--surface)}
 .push-card{padding-top:4px;border-top:1px solid var(--border);margin-top:4px}
+.fld input.auto{color:var(--muted);font-style:italic}.auto-hint{font-size:13px;color:var(--gold,#c4a05f);background:var(--surface-2);border-radius:10px;padding:8px 10px;margin:8px 0}
 </style>
 </head>
 <body>
@@ -1629,6 +1630,8 @@ function suggestFor(sessEx, last, prog) {
   const atTop = last.sets.filter(s => s.weight === top);
   const withReps = last.sets.filter(s => hasVal(s.reps));
   if (!withReps.length) return { weight: top, delta: 0, kind: 'hold', reason: T('Keine Wiederholungen erfasst – Gewicht halten') };
+  // v65: Nur abgehakte Sätze (Wiederholungen nicht selbst eingetragen) sind kein Nachweis → keine automatische Steigerung
+  if (last.sets.some(s => s.autoR)) return { weight: top, delta: 0, kind: 'hold', reason: T('Letztes Mal Wiederholungen nur abgehakt, nicht eingetragen – Gewicht halten. Trag ein, was du wirklich geschafft hast.') };
   const ref = atTop.length && hasVal(atTop[0].reps) ? atTop[0].reps : 0;
   const ok = last.sets.length >= n && last.sets.every((s, i) => {
     if (!hasVal(s.reps)) return false;
@@ -2082,9 +2085,9 @@ function setRowHtml(e, ei, si, last, sug) {
   return `<div class="set-row ${s.done ? 'done' : ''}" id="sr-${ei}-${si}">
     <button class="check" data-action="check" data-ei="${ei}" data-si="${si}" aria-label="${T('Satz {n} abhaken', { n: si + 1 })}">${ic('check', 26)}</button>
     <span class="set-n">${si + 1}</span>
-    <label class="fld"><input data-tf="weight" data-ei="${ei}" data-si="${si}" inputmode="decimal" enterkeyhint="next" autocomplete="off" value="${fmtIn(s.weight)}" placeholder="${ph.w != null ? fmtIn(ph.w) : '–'}" data-ph="${ph.w ?? ''}" aria-label="${T('Gewicht Satz {n}', { n: si + 1 })}"><span class="unit">kg</span></label>
+    <label class="fld"><input data-tf="weight" data-ei="${ei}" data-si="${si}" inputmode="decimal" enterkeyhint="next" autocomplete="off" value="${fmtIn(s.weight)}" ${s.autoW ? 'class="auto" ' : ''}placeholder="${ph.w != null ? fmtIn(ph.w) : '–'}" data-ph="${ph.w ?? ''}" aria-label="${T('Gewicht Satz {n}', { n: si + 1 })}"><span class="unit">kg</span></label>
     <span class="x">×</span>
-    <label class="fld"><input data-tf="reps" data-ei="${ei}" data-si="${si}" inputmode="numeric" enterkeyhint="next" autocomplete="off" value="${fmtIn(s.reps)}" placeholder="${ph.r != null ? fmtIn(ph.r) : '–'}" data-ph="${ph.r ?? ''}" aria-label="${T('Wiederholungen Satz {n}', { n: si + 1 })}"><span class="unit">${e.unit === 's' ? T('Sek') : e.unit === 'm' ? 'm' : T('Wdh')}</span></label>
+    <label class="fld"><input data-tf="reps" data-ei="${ei}" data-si="${si}" inputmode="numeric" enterkeyhint="next" autocomplete="off" value="${fmtIn(s.reps)}" ${s.autoR ? 'class="auto" ' : ''}placeholder="${ph.r != null ? fmtIn(ph.r) : '–'}" data-ph="${ph.r ?? ''}" aria-label="${T('Wiederholungen Satz {n}', { n: si + 1 })}"><span class="unit">${e.unit === 's' ? T('Sek') : e.unit === 'm' ? 'm' : T('Wdh')}</span></label>
     <button class="icon-btn more ${extra ? 'has' : ''}" data-action="set-more" data-ei="${ei}" data-si="${si}" aria-label="${T('RPE und Notiz')}">${ic('more')}</button>
   </div>
   <div class="set-extra ${extra ? 'show' : ''}" id="sx-${ei}-${si}">
@@ -2102,14 +2105,15 @@ function viewTrain(sess) {
   const cards = sess.exercises.map((e, ei) => {
     const last = lastResult(sess.clientId, e.exerciseId, e.name, sess.id);
     const lastHtml = last ? `<div class="last"><div class="last-h">${T('Letztes Training')} · ${fmtDate(last.session.date)}${norm(last.name) !== norm(e.name) ? ` (${T('als')} „${esc(exName(last.name))}“)` : ''}</div>
-        <div class="chips">${last.sets.map((s, i) => `<span class="chip">${i + 1}: ${fmtSet(s)}${hasVal(s.rpe) ? ' @' + esc(s.rpe) : ''}</span>`).join('')}</div>${last.note ? `<div class="last-note">„${esc(last.note)}“</div>` : ''}</div>`
+        <div class="chips">${last.sets.map((s, i) => `<span class="chip">${i + 1}: ${fmtSet(s)}${s.autoR || s.autoW ? '*' : ''}${hasVal(s.rpe) ? ' @' + esc(s.rpe) : ''}</span>`).join('')}</div>${last.sets.some(s => s.autoR || s.autoW) ? `<div class="muted" style="font-size:12px;margin-top:4px">* ${T('nur abgehakt – Wert wurde übernommen, nicht eingetragen')}</div>` : ''}${last.note ? `<div class="last-note">„${esc(last.note)}“</div>` : ''}</div>`
       : `<div class="last empty">${T('Noch kein vorheriges Training für diese Übung.')}</div>`;
     const lastP = lastResult(sess.clientId, e.exerciseId, e.name, sess.id, true);   // = last, außer das letzte Training war an die Tagesform angepasst
     const pg = progOf(e); let sug = editing ? null : suggestFor(e, lastP, pg); if (!editing && sess.adj && ZYM()) sug = ZYM().adjSug(sess, e, sug, lastP, pg);
     const sugHtml = sug ? `<div class="prog prog-${sug.kind}">
         <div class="prog-main"><span class="prog-l">${T('Vorschlag')}</span> <b>${fmtNum(sug.weight)} kg</b>${sug.delta > 0 ? ` <span class="prog-d">+${fmtNum(sug.delta)} kg</span>` : sug.kind === 'hold' ? ` <span class="prog-d hold">${T('halten')}</span>` : ''}</div>
         <button class="btn btn-sm btn-ghost" data-action="sug-apply" data-ei="${ei}" data-w="${sug.weight}">${T('Übernehmen')}</button>
-        <div class="prog-r">${esc(sug.reason)} · ${T('Schritt')} ${fmtNum(pg.step)} kg · ${T('frei änderbar')}</div></div>` : '';
+        <div class="prog-r">${esc(sug.reason)} · ${T('Schritt')} ${fmtNum(pg.step)} kg${lastP ? ' · ' + T('Bezug: Training vom {d}', { d: fmtDate(lastP.session.date) }) : ''} · ${T('frei änderbar')}</div>
+        ${!isClientMode() && S.clients.get(sess.clientId) && S.clients.get(sess.clientId).access ? `<div class="prog-r">${T('Trainergerät: berücksichtigt nur Trainings, die der Kunde schon übertragen hat.')}</div>` : ''}</div>` : '';
     const goalHtml = hasVal(pg.goal) ? `<div class="goal-box">${goalBar(pg.start, pg.goal, last ? topWeight(last.sets) : null)}</div>` : '';
     const si = ssInfo(sess.exercises, ei);
     const tg = e.amrap ? e.sets.map(() => T('max.')) : (e.target || []).map(t => repsLabel(t)).filter(Boolean), unitL = unitAbbr(e.unit);
@@ -2127,6 +2131,7 @@ function viewTrain(sess) {
         ${planHtml}
         ${lastHtml}
         ${sugHtml}${goalHtml}
+        <div class="auto-hint" id="autoh-${ei}" ${e.sets.some(x => x.autoR) ? '' : 'hidden'}>✍️ ${T('Wiederholungen nur abgehakt? Trag ein, was du wirklich geschafft hast – nur dann steigert die App beim nächsten Mal das Gewicht.')}</div>
         ${e.planNote ? `<div class="plan-note">📝 ${esc(TD(e.planNote))}</div>` : ''}
         <div id="sets-${ei}">${e.sets.map((_, si) => setRowHtml(e, ei, si, lastP, sug)).join('')}</div>
         <div class="ex-actions">
@@ -2771,11 +2776,14 @@ const A = {
     const row = document.getElementById(`sr-${ei}-${si}`);
     if (!st.done) {
       const w = row.querySelector('[data-tf=weight]'), r = row.querySelector('[data-tf=reps]');
-      if (!hasVal(st.weight) && w.dataset.ph !== '') { st.weight = parseNum(w.dataset.ph); w.value = fmtIn(st.weight); }
-      if (!hasVal(st.reps) && r.dataset.ph !== '') { st.reps = parseNum(r.dataset.ph); r.value = fmtIn(st.reps); }
+      // Nicht eingetippte Werte werden aus dem Platzhalter übernommen – und als „übernommen“ markiert (v65):
+      // Übernommene Wiederholungen zählen für die automatische Steigerung NICHT als geschafft.
+      if (!hasVal(st.weight) && w.dataset.ph !== '') { st.weight = parseNum(w.dataset.ph); st.autoW = true; w.value = fmtIn(st.weight); w.classList.add('auto'); }
+      if (!hasVal(st.reps) && r.dataset.ph !== '') { st.reps = parseNum(r.dataset.ph); st.autoR = true; r.value = fmtIn(st.reps); r.classList.add('auto'); }
       const pv = si > 0 ? ex.sets[si - 1] : null; // Fallback: Werte des vorherigen Satzes
-      if (pv && !hasVal(st.weight) && hasVal(pv.weight)) { st.weight = pv.weight; w.value = fmtIn(st.weight); }
-      if (pv && !hasVal(st.reps) && hasVal(pv.reps)) { st.reps = pv.reps; r.value = fmtIn(st.reps); }
+      if (pv && !hasVal(st.weight) && hasVal(pv.weight)) { st.weight = pv.weight; st.autoW = true; w.value = fmtIn(st.weight); w.classList.add('auto'); }
+      if (pv && !hasVal(st.reps) && hasVal(pv.reps)) { st.reps = pv.reps; st.autoR = true; r.value = fmtIn(st.reps); r.classList.add('auto'); }
+      if (st.autoR) { const hn = document.getElementById(`autoh-${ei}`); if (hn) hn.hidden = false; }
       st.done = true; if (navigator.vibrate) navigator.vibrate(12);
       const isLast = sess.exercises.every(x => x.sets.every(y => y.done));
       // Supersatz: Pause erst, wenn alle Partner diesen Satz haben · Zirkel: kurze Pause nach jeder Station
@@ -2916,7 +2924,7 @@ document.addEventListener('input', ev => {
   const e = sess.exercises[+t.dataset.ei];
   if (f === 'exnote') { e.note = t.value; return saveSessionSoon(sess); }
   const s = e.sets[+t.dataset.si];
-  if (f === 'weight' || f === 'reps') s[f] = parseNum(t.value);
+  if (f === 'weight' || f === 'reps') { s[f] = parseNum(t.value); delete s[f === 'weight' ? 'autoW' : 'autoR']; t.classList.remove('auto'); }   // selbst eingetragen
   else if (f === 'rpe') s.rpe = t.value.trim();
   else if (f === 'snote') s.note = t.value;
   if (f === 'rpe' || f === 'snote') { const m = document.querySelector(`[data-action=set-more][data-ei="${t.dataset.ei}"][data-si="${t.dataset.si}"]`); if (m) m.classList.toggle('has', !!(s.rpe || s.note)); }
@@ -5368,6 +5376,7 @@ function viewSetup(lcid, lbox) {
 }
 function viewLock() {
   const cm = isClientMode();
+  if (typeof VR !== 'undefined' && VR.isCoach()) return VR.viewLock();   // Vereinstrainer: eigenes Passwort, kein Einmal-Code
   return `<main class="wrap view lockv"><div class="home-logo">${LOGO_FULL}</div>
     <form data-form="unlock" class="card stack"><div class="row"><span class="accent">${ic('lock', 22)}</span><h2 style="font-size:19px">${cm ? T('Dein Zugang') : T('App gesperrt')}</h2></div>
       <input name="code" type="password" class="input" placeholder="${T('Zugangscode')}" autocomplete="current-password" autofocus>
@@ -7567,7 +7576,7 @@ setInterval(() => { if (document.hidden || LOCK.locked) return; if (isClientMode
 (async function init() {
   // Offline-Fähigkeit, sobald die App über eine Web-Adresse geöffnet wird
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
-  try { await DB.open(); await loadAll(); if ((S.meta.get('lang') || {}).value !== I18N.cur) put('meta', { id: 'lang', value: I18N.cur }); /* Sprache für Push-Texte im Service Worker */ if (S.meta.get('lock')) { LOCK.init = true; LOCK.locked = !(await sessionRestore()); } VR.boot(); render(); setTimeout(pushUpgrade, 3000); }
+  try { await DB.open(); await loadAll(); if ((S.meta.get('lang') || {}).value !== I18N.cur) put('meta', { id: 'lang', value: I18N.cur }); /* Sprache für Push-Texte im Service Worker */ if (S.meta.get('lock')) { LOCK.init = true; VR.sessionCfg(); LOCK.locked = !(await sessionRestore()); } VR.boot(); render(); setTimeout(pushUpgrade, 3000); }
   catch (e) {
     document.getElementById('app').innerHTML = `<main class="wrap"><div class="card" style="margin-top:30px"><h2>Speicher nicht verfügbar</h2>
       <p class="muted">Der Browser erlaubt keine lokale Datenbank (IndexedDB). Häufige Ursachen: privater/Inkognito-Modus oder eine Vorschau-Ansicht. Bitte öffne die Datei direkt in Chrome, Edge, Firefox oder Safari.</p>

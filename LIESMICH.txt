@@ -1,7 +1,11 @@
-SWEAT4 v63 – Einladung anzeigen
+SWEAT4 v65 – Gewichtsvorschlag zuverlaessig (enthaelt v64)
 
-Hochladen (Repository Sweat4/sweat4): vereine.js und sw.js ersetzen.
-index.html bleibt (v62).
+Hochladen (Repository Sweat4/sweat4), vorher Backup:
+  index.html, sw.js, vereine.js, sprache-en.js
 
-Vereine & Trainer -> Trainerzugaenge erstellen -> "Einladung anzeigen" (oder beim Trainer selbst).
-Sichtbar, solange die Einladung offen ist (nicht eingeloest, nicht abgelaufen).
+- Nur abgehakte Saetze (Wdh. nicht eingetragen) werden als "uebernommen" markiert
+  und fuehren NICHT mehr zu einer automatischen Steigerung.
+- Anzeige: uebernommene Werte grau/kursiv, Hinweis im Training, * bei "Letztes Training".
+- Vorschlag zeigt "Bezug: Training vom ..." (Trainer und Kunde vergleichbar).
+- Progressionsregel selbst unveraendert. Bestehende Trainings unveraendert.
+- v64 (Vereinstrainer bleibt angemeldet) ist enthalten.

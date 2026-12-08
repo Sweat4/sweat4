@@ -7,6 +7,11 @@
 window.SW_I18N = window.SW_I18N || {};
 window.SW_I18N.en = {
   ui: {
+    "Letztes Mal Wiederholungen nur abgehakt, nicht eingetragen – Gewicht halten. Trag ein, was du wirklich geschafft hast.": "Last time reps were only ticked, not entered – keep the weight. Enter what you actually did.",
+    "nur abgehakt – Wert wurde übernommen, nicht eingetragen": "only ticked – value was carried over, not entered",
+    "Bezug: Training vom {d}": "Based on: session from {d}",
+    "Trainergerät: berücksichtigt nur Trainings, die der Kunde schon übertragen hat.": "Trainer device: only includes sessions the client has already synced.",
+    "Wiederholungen nur abgehakt? Trag ein, was du wirklich geschafft hast – nur dann steigert die App beim nächsten Mal das Gewicht.": "Only ticked the reps? Enter what you actually did – only then will the app increase the weight next time.",
     "Trainingsvorgabe": "Training target",
     "…": "…",
     "LÖSCHEN": "DELETE",
