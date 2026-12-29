@@ -1,11 +1,19 @@
-SWEAT4 v65 – Gewichtsvorschlag zuverlaessig (enthaelt v64)
+SWEAT4 App v66 – Fragebogen: 4 Pflichtangaben am Anfang
 
-Hochladen (Repository Sweat4/sweat4), vorher Backup:
-  index.html, sw.js, vereine.js, sprache-en.js
+Hochladen ins Repository Sweat4/sweat4 (ersetzen):
+  - index.html
+  - sw.js          (Version sweat4-v66 – damit Handys das Update laden)
+  - sprache-en.js  (englische Texte für die neuen Fragen)
 
-- Nur abgehakte Saetze (Wdh. nicht eingetragen) werden als "uebernommen" markiert
-  und fuehren NICHT mehr zu einer automatischen Steigerung.
-- Anzeige: uebernommene Werte grau/kursiv, Hinweis im Training, * bei "Letztes Training".
-- Vorschlag zeigt "Bezug: Training vom ..." (Trainer und Kunde vergleichbar).
-- Progressionsregel selbst unveraendert. Bestehende Trainings unveraendert.
-- v64 (Vereinstrainer bleibt angemeldet) ist enthalten.
+Neu im Fragebogen, ganz oben im Abschnitt „Über dich“:
+  1. Alter (Jahre, 14–99)
+  2. Geschlecht (Männlich / Weiblich / Divers)
+  3. Größe (cm, 120–230)
+  4. Aktuelles Gewicht (kg, 30–300, Komma erlaubt)
+
+- Pflichtfelder auf dem Kundengerät: Ohne diese 4 Angaben lässt sich der Fragebogen nicht absenden.
+- Auf deinem Trainergerät sind sie mit * markiert, aber nicht erzwungen (Speichern im Erstgespräch bleibt möglich).
+- Gespeichert wie alle Antworten am Kunden (c.intake.a.age / gender / height / weight) und mit der Rückmeldung an dich übertragen.
+- Ist im Kundenprofil noch kein Geschlecht eingetragen, wird Männlich/Weiblich automatisch übernommen.
+- „Männlich“ blendet die Schwangerschaftsfrage aus.
+- Alle bisherigen Fragen, Abschnitte und Funktionen unverändert.

@@ -5489,7 +5489,7 @@ async function importReturn(file, codeIn) {
     if (Object.keys(patch).some(k => JSON.stringify(cc[k]) !== JSON.stringify(patch[k]))) put('clients', Object.assign(cc, patch)); }
   let meals = false;
   if (p.intakeAt && p.intakeAt > (S.clients.get(c.id).intakeAt || 0) && p.intake && typeof p.intake === 'object') { const cc = S.clients.get(c.id), was = (cc.intake || {}).submittedAt;
-    Object.assign(cc, { intake: p.intake, intakeAt: p.intakeAt }); put('clients', cc);
+    Object.assign(cc, { intake: p.intake, intakeAt: p.intakeAt }); intakeToProfile(cc); put('clients', cc);
     if (p.intake.submittedAt && p.intake.submittedAt !== was) addEvent({ id: 'intake:' + c.id + ':' + p.intake.submittedAt, type: 'intake', clientId: c.id, at: p.intake.submittedAt }); }
   if (p.mealsAt && p.mealsAt > (c.mealsAt || 0)) { const cc = S.clients.get(c.id); Object.assign(cc, { meals: p.meals, mealCfg: p.mealCfg, mealsAt: p.mealsAt }); put('clients', cc); meals = true; }
   return { c, neu, upd, rej, meals, doneNew, msgNew };
@@ -7135,6 +7135,12 @@ document.addEventListener('submit', ev => {
    Gesundheitsangaben nur mit ausdrücklicher Einwilligung (Art. 9 DSGVO); ohne Einwilligung werden sie nicht gespeichert.
    ===================================================================== */
 const IQ = () => [
+  { id: 'basis', basics: true, title: T('Über dich'), q: [   // Pflichtangaben (v66) – stehen immer am Anfang
+    { k: 'age', t: 'num', req: true, l: T('Wie alt bist du?'), u: T('Jahre'), min: 14, max: 99, dec: false },
+    { k: 'gender', t: 'one', req: true, l: T('Geschlecht'), o: ['Männlich', 'Weiblich', 'Divers'] },
+    { k: 'height', t: 'num', req: true, l: T('Wie groß bist du?'), u: 'cm', min: 120, max: 230, dec: false },
+    { k: 'weight', t: 'num', req: true, l: T('Wie viel wiegst du aktuell?'), u: 'kg', min: 30, max: 300, dec: true },
+  ] },
   { id: 'ziel', title: T('Dein Ziel'), q: [
     { k: 'goals', t: 'multi', l: T('Was willst du erreichen?'), o: ['Fett verlieren', 'Muskeln aufbauen', 'Kraft steigern', 'Fitter / ausdauernder werden', 'Rücken & Beweglichkeit', 'Gesünder leben', 'Sportliche Leistung'] },
     { k: 'goal12', t: 'area', l: T('Was genau willst du in 12 Wochen erreicht haben?'), ph: T('z. B. 6 kg weniger, wieder 10 Liegestütze, ohne Rückenschmerzen …') },
@@ -7181,8 +7187,23 @@ const IQ = () => [
 ];
 const HEALTH_KEYS = () => IQ().find(s => s.health).q.map(q => q.k);
 const intakeOf = c => (c && c.intake) || { a: {} };
+const BASIC_KEYS = () => IQ().find(s => s.basics).q.map(q => q.k);
+const iqMale = (c, a) => c.sex === 'm' || !!(a && a.gender === 'Männlich');   // Schwangerschaftsfrage ausblenden
+const iqNum = (v, dec) => { const n = parseFloat(String(v || '').replace(',', '.')); return isFinite(n) ? (dec ? Math.round(n * 10) / 10 : Math.round(n)) : null; };
+function iqBasicsInvalid(f) {   // erstes fehlendes/ungültiges Pflichtfeld (nur Kundengerät)
+  for (const q of IQ().find(s => s.basics).q) {
+    if (q.t === 'one') { const r = f.querySelector(`[name=iq_${q.k}]`); if (!f.querySelector(`[name=iq_${q.k}]:checked`)) return { el: r, msg: T('Bitte wähle dein Geschlecht aus.') }; continue; }
+    const el = f.querySelector(`[name=iq_${q.k}]`), n = iqNum(el && el.value, q.dec);
+    if (n == null || n < q.min || n > q.max) return { el, msg: T('Bitte gib einen Wert zwischen {a} und {b} {u} ein.', { a: q.min, b: q.max, u: q.u }) };
+  }
+  return null;
+}
+function intakeToProfile(c) {   // Trainergerät: Geschlecht ins Kundenprofil übernehmen, wenn dort noch leer
+  if (!c || c.sex || isClientMode()) return;
+  const g = (intakeOf(c).a || {}).gender; if (g === 'Männlich') c.sex = 'm'; else if (g === 'Weiblich') c.sex = 'w';
+}
 function intakeProgress(c) {
-  const a = intakeOf(c).a, qs = IQ().flatMap(s => s.health && !intakeOf(c).consent ? [] : s.q).filter(q => !(q.female && c.sex === 'm'));
+  const a = intakeOf(c).a, qs = IQ().flatMap(s => s.health && !intakeOf(c).consent ? [] : s.q).filter(q => !(q.female && iqMale(c, a)));
   const filled = qs.filter(q => { const v = a[q.k]; return v != null && v !== '' && !(Array.isArray(v) && !v.length) && !(q.t === 'yn' && typeof v === 'object' && !v.v); }).length;
   return { filled, total: qs.length };
 }
@@ -7193,14 +7214,16 @@ function viewIntake(c) {
   const cid = c.id, it = intakeOf(c), a = it.a, cm = isClientMode(), sent = !!it.submittedAt, edit = UI.iqEdit === cid || !sent;
   if (!edit) return viewIntakeRO(c);
   const field = q => {
-    if (q.female && c.sex === 'm') return '';
-    const v = a[q.k], name = `iq_${q.k}`;
+    if (q.female && iqMale(c, a)) return '';
+    const v = a[q.k], name = `iq_${q.k}`, rq = q.req && cm ? ' required' : '', star = q.req ? ' <b class="accent">*</b>' : '';
+    if (q.t === 'num') return `<label class="field"><span>${esc(q.l)}${star}</span><div style="display:flex;align-items:center;gap:10px"><input class="input" name="${name}" value="${v != null ? esc(String(v).replace('.', ',')) : ''}" inputmode="${q.dec ? 'decimal' : 'numeric'}" autocomplete="off" maxlength="6" style="max-width:140px" placeholder="${q.min}–${q.max}"${rq}><span class="muted">${esc(q.u)}</span></div></label>`;
+    if (q.req && q.t === 'one') return `<div class="field"><span>${esc(q.l)}${star}</span><div class="iq-chips">${q.o.map(o => `<label><input type="radio" name="${name}" value="${esc(o)}" ${v === o ? 'checked' : ''}${rq} data-iqgender="1"><span>${esc(T(o))}</span></label>`).join('')}</div></div>`;
     if (q.t === 'text') return `<label class="field"><span>${esc(q.l)}</span><input class="input" name="${name}" value="${esc(v || '')}" maxlength="300"></label>`;
     if (q.t === 'area') return `<label class="field"><span>${esc(q.l)}</span><textarea class="input" name="${name}" rows="3" maxlength="1000" placeholder="${esc(q.ph || '')}">${esc(v || '')}</textarea></label>`;
     if (q.t === 'one') return `<div class="field"><span>${esc(q.l)}</span><div class="iq-chips${q.wide ? ' bt-chips' : ''}">${q.o.map(o => `<label><input type="radio" name="${name}" value="${esc(o)}" ${v === o ? 'checked' : ''}><span>${esc(T(o))}</span></label>`).join('')}</div></div>`;
     if (q.t === 'multi') return `<div class="field"><span>${esc(q.l)} <small class="muted">${T('(mehrere möglich)')}</small></span><div class="iq-chips">${q.o.map(o => `<label><input type="checkbox" name="${name}" value="${esc(o)}" ${(v || []).includes(o) ? 'checked' : ''}><span>${esc(T(o))}</span></label>`).join('')}</div></div>`;
     if (q.t === 'scale') return `<div class="field"><span>${esc(q.l)}</span><div class="iq-chips iq-scale">${Array.from({ length: 10 }, (_, i) => `<label><input type="radio" name="${name}" value="${i + 1}" ${String(v) === String(i + 1) ? 'checked' : ''}><span>${i + 1}</span></label>`).join('')}</div></div>`;
-    if (q.t === 'yn') { const y = yn(v); return `<div class="field iq-yn"><span>${esc(q.l)}</span><div class="iq-chips">${[['nein', T('Nein')], ['ja', T('Ja')]].map(([val, l]) => `<label><input type="radio" name="${name}" value="${val}" ${y.v === val ? 'checked' : ''} data-iqyn="${q.k}"><span>${l}</span></label>`).join('')}</div>
+    if (q.t === 'yn') { const y = yn(v); return `<div class="field iq-yn"${q.female ? ' data-iqfemale="1"' : ''}><span>${esc(q.l)}</span><div class="iq-chips">${[['nein', T('Nein')], ['ja', T('Ja')]].map(([val, l]) => `<label><input type="radio" name="${name}" value="${val}" ${y.v === val ? 'checked' : ''} data-iqyn="${q.k}"><span>${l}</span></label>`).join('')}</div>
       ${q.d ? `<input class="input iq-detail" name="${name}_d" value="${esc(y.d || '')}" placeholder="${esc(q.d)}" maxlength="300" ${y.v === 'ja' ? '' : 'hidden'}>` : ''}</div>`; }
     return '';
   };
@@ -7208,10 +7231,11 @@ function viewIntake(c) {
     if (s.health) return `<section class="card stack iq-sec"><h3>${esc(s.title)}</h3>
       <label class="toggle" style="margin:0"><input type="checkbox" name="iq_consent" ${it.consent ? 'checked' : ''} data-iqconsent="1"><span class="tg"></span><span>${T('Ich willige ein, dass meine Gesundheitsangaben gespeichert und von meinem Trainer ausschließlich für meine Trainingsplanung verwendet werden.')}<small>${T('Freiwillig und jederzeit widerrufbar. Ohne Einwilligung bleibt dieser Teil leer – sprich gesundheitliche Themen dann bitte im Gespräch an.')}</small></span></label>
       <div class="iq-health stack" ${it.consent ? '' : 'hidden'}>${s.q.map(field).join('')}</div></section>`;
+    if (s.basics) return `<section class="card stack iq-sec"><h3>${esc(s.title)}</h3><div class="muted" style="font-size:13px;margin-top:-6px">${T('Pflichtangaben *')}</div>${s.q.map(field).join('')}</section>`;
     return `<section class="card stack iq-sec"><h3>${esc(s.title)}</h3>${s.note ? `<div class="muted" style="font-size:13px;margin-top:-6px">${esc(s.note)}</div>` : ''}${s.q.map(field).join('')}</section>`;
   };
   return topbar({ back: cm ? '/' : `/client/${cid}`, title: T('Fragebogen'), sub: cm ? T('Damit dein Plan wirklich zu dir passt') : esc(c.name) }) + `<main class="wrap view">
-    <div class="info">${cm ? T('Nimm dir 5–10 Minuten. Je ehrlicher deine Antworten, desto besser passt dein Plan. Alles ist freiwillig – lass weg, was du nicht beantworten möchtest.') : 'Ausfüllen im Erstgespräch oder Antworten des Kunden prüfen und ergänzen.'}</div>
+    <div class="info">${cm ? T('Nimm dir 5–10 Minuten. Je ehrlicher deine Antworten, desto besser passt dein Plan. Alter, Geschlecht, Größe und Gewicht brauche ich – alles andere ist freiwillig.') : 'Ausfüllen im Erstgespräch oder Antworten des Kunden prüfen und ergänzen.'}</div>
     <form class="stack" data-form="intake" data-cid="${cid}" style="margin-top:12px">${IQ().map(sec).join('')}
       <button class="btn btn-primary btn-big">${ic('check', 20)} ${cm ? T('Fragebogen absenden') : 'Speichern'}</button>
       <div class="muted" style="font-size:12.5px;text-align:center">${T('Deine Antworten sieht nur dein Trainer.')}</div></form>
@@ -7219,10 +7243,10 @@ function viewIntake(c) {
 }
 function viewIntakeRO(c) {
   const cid = c.id, it = intakeOf(c), a = it.a, cm = isClientMode(), flags = intakeFlags(c);
-  const val = q => { const v = a[q.k]; if (q.t === 'yn') { const y = yn(v); return y.v ? (y.v === 'ja' ? T('Ja') : T('Nein')) + (y.d ? ' – ' + y.d : '') : ''; } return Array.isArray(v) ? v.map(x => T(x)).join(', ') : v == null ? '' : q.t === 'one' ? T(String(v)) : String(v); };
+  const val = q => { const v = a[q.k]; if (q.t === 'yn') { const y = yn(v); return y.v ? (y.v === 'ja' ? T('Ja') : T('Nein')) + (y.d ? ' – ' + y.d : '') : ''; } if (q.t === 'num') return v == null ? '' : String(v).replace('.', ',') + ' ' + q.u; return Array.isArray(v) ? v.map(x => T(x)).join(', ') : v == null ? '' : q.t === 'one' ? T(String(v)) : String(v); };
   const sec = s => {
     if (s.health && !it.consent) return `<section class="card iq-sec"><h3>${esc(s.title)}</h3><div class="muted" style="font-size:14px">${T('Keine Einwilligung – keine Gesundheitsangaben gespeichert.')}</div></section>`;
-    const rows = s.q.filter(q => !(q.female && c.sex === 'm')).map(q => `<div class="iq-row"><div class="muted">${esc(q.l)}</div><div>${esc(val(q)) || '<span class="muted">–</span>'}</div></div>`).join('');
+    const rows = s.q.filter(q => !(q.female && iqMale(c, a))).map(q => `<div class="iq-row"><div class="muted">${esc(q.l)}</div><div>${esc(val(q)) || '<span class="muted">–</span>'}</div></div>`).join('');
     const btr = s.bt ? (b => `<div class="iq-row"><div class="muted">${T('Ergebnis')}</div><div>${b.type ? esc(BT_L(b.type)) + (b.manual ? ' (' + T('manuell festgelegt') + ')' : '') : b.mixed ? T('Gemischt ({x})', { x: b.mixed.map(k => esc(BT_L(k))).join(' / ') }) : '<span class="muted">–</span>'}</div></div>`)(bodyTypeOf(c)) : '';
     return `<section class="card iq-sec"><h3>${esc(s.title)}</h3>${rows}${btr}</section>`;
   };
@@ -7247,8 +7271,9 @@ function readIntakeForm(f, c) {
   const fd = new FormData(f), a = {}, consent = fd.get('iq_consent') === 'on';
   for (const s of IQ()) for (const q of s.q) {
     if (s.health && !consent) continue;
-    if (q.female && c.sex === 'm') continue;
     const n = `iq_${q.k}`;
+    if (q.female && (c.sex === 'm' || fd.get('iq_gender') === 'Männlich')) continue;
+    if (q.t === 'num') { const v = iqNum(fd.get(n), q.dec); if (v != null && v > 0) a[q.k] = v; continue; }
     if (q.t === 'multi') { const v = fd.getAll(n); if (v.length) a[q.k] = v; }
     else if (q.t === 'yn') { const v = fd.get(n); if (v) a[q.k] = { v, d: v === 'ja' ? String(fd.get(n + '_d') || '').trim().slice(0, 300) : '' }; }
     else { const v = String(fd.get(n) || '').trim(); if (v) a[q.k] = q.t === 'scale' ? +v : v.slice(0, 1000); }
@@ -7258,6 +7283,7 @@ function readIntakeForm(f, c) {
 function saveIntake(cid, f, submit) {
   const c = S.clients.get(cid), { a, consent } = readIntakeForm(f, c), old = intakeOf(c);
   c.intake = { a, consent: consent ? (old.consent || Date.now()) : null, submittedAt: submit ? Date.now() : old.submittedAt || null, by: submit ? (isClientMode() ? 'client' : 'trainer') : old.by || null };
+  intakeToProfile(c);         // Geschlecht ins Profil (nur Trainergerät, nur wenn leer)
   stampBodyType(c, old.bt);   // Körpertyp: Punktestand/Datum festhalten, manuelle Festlegung bleibt erhalten
   c.intakeAt = Date.now(); put('clients', c);
 }
@@ -7268,12 +7294,17 @@ document.addEventListener('change', ev => {
   const t = ev.target; const f = t.closest && t.closest('form[data-form=intake]'); if (!f) return;
   if (t.dataset.iqconsent) { const h = f.querySelector('.iq-health'); if (h) h.hidden = !t.checked; }
   if (t.dataset.iqyn) { const d = f.querySelector(`[name=iq_${t.dataset.iqyn}_d]`); if (d) d.hidden = t.value !== 'ja'; }
+  if (t.dataset.iqgender) { const p = f.querySelector('[data-iqfemale]'), S0 = S.clients.get(f.dataset.cid); if (p) p.hidden = t.value === 'Männlich' || (S0 && S0.sex === 'm'); }
+  if (t.setCustomValidity) t.setCustomValidity('');
   saveIntake(f.dataset.cid, f, false);   // Zwischenspeichern, damit nichts verloren geht
 });
+document.addEventListener('input', ev => { const t = ev.target; if (t.setCustomValidity && t.closest && t.closest('form[data-form=intake]')) t.setCustomValidity(''); });
 document.addEventListener('submit', ev => {
   const f = ev.target; if (!f.dataset || f.dataset.form !== 'intake') return; ev.preventDefault();
   const cid = f.dataset.cid, c0 = S.clients.get(cid);
-  if (!f.dataset.ok && Object.keys(readIntakeForm(f, c0).a).length < 3) {   // (fast) leer abgesendet? Erst nachfragen
+  if (isClientMode()) { const bad = iqBasicsInvalid(f); if (bad) { if (bad.el) { bad.el.setCustomValidity(bad.msg); bad.el.reportValidity(); bad.el.focus(); } toast(bad.msg); return; } }
+  const bk = BASIC_KEYS();
+  if (!f.dataset.ok && Object.keys(readIntakeForm(f, c0).a).filter(k => !bk.includes(k)).length < 3) {   // (fast) leer abgesendet? Erst nachfragen
     confirmDialog(T('Fragebogen fast leer'), T('Du hast erst wenige Fragen beantwortet. Je mehr du ausfüllst, desto besser passt dein Plan. Trotzdem absenden?'), { ok: T('Trotzdem absenden'), cancel: T('Weiter ausfüllen') })
       .then(ok => { if (ok) { f.dataset.ok = '1'; f.requestSubmit(); } }); return; }
   saveIntake(cid, f, true); UI.iqEdit = null;
