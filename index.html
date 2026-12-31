@@ -2881,11 +2881,16 @@ document.addEventListener('submit', async ev => {
     const isNew = !f.dataset.id;
     if (isNew && fd.get('consent') !== 'on') { toast(T('Bitte zuerst die Einwilligung bestätigen')); f.querySelector('[name=consent]').closest('.toggle').classList.add('need'); return; }
     const c = isNew ? { id: uid(), createdAt: Date.now() } : S.clients.get(f.dataset.id);
+    const NUT_KEYS = ['sex', 'birthDate', 'heightCm', 'weightKg', 'nutGoal', 'activity', 'startDate'], nutBefore = JSON.stringify(NUT_KEYS.map(k => c[k] ?? null));
     Object.assign(c, { name, goals: String(fd.get('goals') || '').trim(), notes: String(fd.get('notes') || '').trim(), photo: UI.photoDraft || null }, clientExtraValues(fd));
     c.consentAt = fd.get('consent') === 'on' ? (c.consentAt || Date.now()) : null;
     put('clients', c); if (isNew) { ensurePlan(c.id); requestPersist(); }
     closeModal(null); toast(isNew ? 'Kunde angelegt' : 'Gespeichert');
     if (isNew) go('/client/' + c.id); else render();
+    // v67: Ernährungsziel/Körperdaten geändert → sofort an das Kundengerät übertragen (vorher blieb dort der alte Wert stehen, bis „Update senden“ gedrückt wurde)
+    if (!isNew && nutBefore !== JSON.stringify(NUT_KEYS.map(k => c[k] ?? null)) && c.access && c.access.code && c.access.boxSent && boxUrl()) {
+      boxSendUpdate(c.id).then(() => toast(T('Ernährungswerte an {n} übertragen ✓', { n: c.name.split(' ')[0] }))).catch(e => toast(e.message));
+    }
   }
   if (f.dataset.form === 'exercise') {
     const name = String(fd.get('name') || '').trim(); if (!name) return;
@@ -4860,7 +4865,7 @@ function clientExtraFields(c) {
       <label class="field"><span>Status</span><select name="status" class="input"><option value="active">aktiv</option><option value="inactive" ${c && c.status === 'inactive' ? 'selected' : ''}>inaktiv</option></select></label>
       <label class="field"><span>Größe (cm)</span><input name="heightCm" class="input" inputmode="numeric" value="${c && c.heightCm ? c.heightCm : ''}" placeholder="z. B. 175"></label>
       <label class="field"><span>Gewicht (kg)</span><input name="weightKg" class="input" inputmode="decimal" value="${c && c.weightKg ? fmtIn(c.weightKg) : ''}" placeholder="bis zum 1. Check"></label>
-      <div class="field" style="grid-column:1/-1"><span>Ernährungsziel</span><div class="goal-pick" role="radiogroup">${['mass', 'def', 'fit'].filter(k => NUTRITION.goals[k]).map(k => { const g = NUTRITION.goals[k]; return `<label><input type="radio" name="nutGoal" value="${k}" ${(c ? nutGoalOf(c) : 'def') === k ? 'checked' : ''}><span><b>${esc(g.label)}</b><i>${esc(g.tag)}</i><small>${esc(g.info)}</small></span></label>`; }).join('')}</div></div></label>
+      <div class="field" style="grid-column:1/-1"><span>Ernährungsziel</span><div class="goal-pick" role="radiogroup">${['mass', 'def', 'fit'].filter(k => NUTRITION.goals[k]).map(k => { const g = NUTRITION.goals[k]; return `<label><input type="radio" name="nutGoal" value="${k}" ${c && nutGoalOf(c) === k ? 'checked' : ''}><span><b>${esc(g.label)}</b><i>${esc(g.tag)}</i><small>${esc(g.info)}</small></span></label>`; }).join('')}</div></div></label>
       <label class="field" style="grid-column:1/-1"><span>Alltag / Aktivität</span><select name="activity" class="input">${Object.entries(NUTRITION.activity).map(([k, a]) => `<option value="${k}" ${(c && c.activity || 'moderat') === k ? 'selected' : ''}>${esc(a.label)}</option>`).join('')}</select></label>
     </div>
     <label class="toggle" style="margin-bottom:12px"><input type="checkbox" name="consent" ${c && c.consentAt ? 'checked' : ''}><span class="tg"></span><span>Einwilligung liegt vor${c && c.consentAt ? ` (seit ${fmtDateTs(c.consentAt)})` : ''}<small>Gesundheitsdaten (Gewicht, Maße, Fotos) nur mit unterschriebener Einwilligung speichern. Text unter Rechtliches → Einwilligung.</small></span></label>
@@ -5572,11 +5577,45 @@ async function careFetchAll(every = 120000) {
   VR.syncSoon(800);   // Vereinstrainer: Einlösung, „zuletzt geöffnet“, aktuelle Daten
 }
 /* Kunde: neue Pläne prüfen + eigene Trainings automatisch hochladen */
+/* Trainingshistorie zusammenführen (v67)
+   Ursache „nur die ersten Einheiten sichtbar“: Jede App-Installation hat ihren eigenen Speicher (iPhone: Safari und Home-Bildschirm-App
+   sind getrennt; neu eingerichtet oder Speicher gelöscht = leer). Eine frisch eingerichtete Installation kannte nur die Trainings aus dem
+   (älteren) Trainer-Paket – und überschrieb danach mit dieser kurzen Liste die eigene Rückmeldung im Briefkasten.
+   Jetzt: Vor jedem Hochladen holt das Kundengerät seine letzte Rückmeldung UND die Trainings aus dem Trainer-Paket und führt sie mit den
+   eigenen zusammen (gleiche ID → neuere Änderung gewinnt, nichts wird gelöscht). Danach geht die vollständige Liste hoch. */
+function mergeSessionsIn(cid, list) {
+  let n = 0;
+  for (const r of list || []) {
+    if (!r || !r.id || r.clientId !== cid || r.status !== 'done' || !Array.isArray(r.exercises)) continue;
+    const loc = S.sessions.get(r.id);
+    if (loc && (loc.clientId !== cid || (loc.updatedAt || 0) >= (r.updatedAt || 0))) continue;
+    if (loc && pendingSession && pendingSession.id === r.id) continue;   // gerade bearbeitete Einheit nie überschreiben
+    const o = loc ? { ...loc, ...r, adj: r.adj || loc.adj } : r;          // lokale Zusatzdaten (z. B. Zyklus-Anpassung) bleiben erhalten
+    S.sessions.set(o.id, o); DB.put('sessions', o).catch(dbError); n++;  // ohne put(): Änderungszeit bleibt die des Originals
+  }
+  return n;
+}
+async function boxClientRecover(cid) {
+  let n = 0;
+  try {
+    const up = await boxGet(cid, BOX.code, 'up', 0);
+    if (up && !up.missing && up.data) { const h = await readHeader(textFile(up.data));
+      if (h.kind === 'client-return' && h.clientId === cid) { const p = await decryptPayload(h, BOX.code); if (p && p.clientId === cid) n += mergeSessionsIn(cid, p.sessions); } }
+  } catch (e) {}
+  try {
+    const dn = await boxGet(cid, BOX.code, 'down', 0);
+    if (dn && !dn.missing && dn.data) { const h = await readHeader(textFile(dn.data));
+      if (h.kind === 'client-package' && h.clientId === cid) { const pkg = await decryptPayload(h, BOX.code); if (pkg && pkg.clientId === cid && packageIsolated(pkg)) n += mergeSessionsIn(cid, pkg.data.sessions); } }
+  } catch (e) {}
+  BOX.recovered = Date.now();
+  return n;
+}
 async function boxClientSync(force, quiet) {
   if (!isClientMode() || !boxUrl() || !BOX.code) return;
   const t = Date.now(); if (!force && BOX.checked.client && t - BOX.checked.client < 60000) return; BOX.checked.client = t;
   const cid = roleInfo().clientId, c = S.clients.get(cid); if (!c) return;
   flushSave();
+  let rec = 0; if (!BOX.recovered || force || t - BOX.recovered > 600000) rec = await boxClientRecover(cid);   // erst zusammenführen, dann hochladen
   const doneS = all('sessions').filter(s => s.clientId === cid && s.status === 'done'), lastDone = Math.max(0, ...doneS.map(s => s.updatedAt || 0));
   const finOf = k => Math.max(0, ...doneS.filter(s => (s.kind === 'run') === k).map(s => s.finishedAt || s.updatedAt || 0)), lastStr = finOf(false), lastRun = finOf(true);
   const myMsgs = msgsOf(cid), lastMsg = Math.max(0, ...myMsgs.map(m => Math.max(m.from === 'client' ? m.at || 0 : 0, m.readAt || 0)));
@@ -5610,6 +5649,7 @@ async function boxClientSync(force, quiet) {
     try { const ch = await peekNextSel(cid, BOX.pending); BOX.peeked = BOX.pending.v; if (ch && !/^#\/(train|lauf)\//.test(location.hash)) render(); } catch (e) {}
   }
   const b = document.getElementById('box-banner'); if (b) b.innerHTML = boxBanner();
+  if (rec && !/^#\/(train|lauf)\//.test(location.hash)) render();
   if (force && !quiet && !BOX.pending) toast(T('Alles aktuell ✓'));
 }
 /* Kunde: nur die Festlegung des Trainers aus dem neuen Paket übernehmen. Ältere Festlegungen überschreiben nie eine neuere.
@@ -5627,6 +5667,9 @@ async function peekNextSel(cid, res) {
   }
   // Laufplan/Lauftest vom Trainer sofort übernehmen (nur veröffentlichter Stand, kein „Jetzt laden“ nötig)
   const pc = pkg.data.clients[0], lc = S.clients.get(cid);
+  // v67: Ernährungsziel und Körperdaten (gehören dem Trainer) sofort übernehmen – sonst rechnete das Kundengerät bis „Jetzt laden“ mit dem alten Ziel
+  if (pc && lc) { const nk = ['sex', 'birthDate', 'heightCm', 'weightKg', 'nutGoal', 'activity', 'startDate'].filter(k => JSON.stringify(pc[k] ?? null) !== JSON.stringify(lc[k] ?? null));
+    if (nk.length) { nk.forEach(k => { lc[k] = pc[k] ?? null; }); put('clients', lc); ch = true; } }
   if (pc && lc && (pc.runPlanAt || 0) > (lc.runPlanAt || 0)) { lc.runPlan = pc.runPlan || null; lc.runPlanAt = pc.runPlanAt; put('clients', lc); ch = true; clientNote('c-week', pc.runPlanAt, pc.runPlanAt); }
   return ch;
 }

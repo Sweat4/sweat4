@@ -1,19 +1,19 @@
-SWEAT4 App v66 – Fragebogen: 4 Pflichtangaben am Anfang
+SWEAT4 App v67 – Trainingshistorie + Ernährungsziel-Übertragung (ersetzt sweat4-app-historie-v67.zip)
+Setzt v66 (Fragebogen) voraus – die ist bereits online.
 
 Hochladen ins Repository Sweat4/sweat4 (ersetzen):
   - index.html
-  - sw.js          (Version sweat4-v66 – damit Handys das Update laden)
-  - sprache-en.js  (englische Texte für die neuen Fragen)
+  - sw.js          (Version sweat4-v67)
+  - sprache-en.js
 
-Neu im Fragebogen, ganz oben im Abschnitt „Über dich“:
-  1. Alter (Jahre, 14–99)
-  2. Geschlecht (Männlich / Weiblich / Divers)
-  3. Größe (cm, 120–230)
-  4. Aktuelles Gewicht (kg, 30–300, Komma erlaubt)
+1) Trainingshistorie vollständig (siehe frühere Beschreibung): Kundengerät führt vor jedem Hochladen
+   seine letzte Rückmeldung + Trainer-Paket zusammen – kurze Listen überschreiben nichts mehr.
 
-- Pflichtfelder auf dem Kundengerät: Ohne diese 4 Angaben lässt sich der Fragebogen nicht absenden.
-- Auf deinem Trainergerät sind sie mit * markiert, aber nicht erzwungen (Speichern im Erstgespräch bleibt möglich).
-- Gespeichert wie alle Antworten am Kunden (c.intake.a.age / gender / height / weight) und mit der Rückmeldung an dich übertragen.
-- Ist im Kundenprofil noch kein Geschlecht eingetragen, wird Männlich/Weiblich automatisch übernommen.
-- „Männlich“ blendet die Schwangerschaftsfrage aus.
-- Alle bisherigen Fragen, Abschnitte und Funktionen unverändert.
+2) Ernährungsziel kam beim Kunden nicht an:
+   - Ursache: Ziel/Körperdaten wurden auf dem Kundengerät nur mit „Jetzt laden“ übernommen; vorher
+     rechnete es weiter mit dem alten Ziel (z. B. Körperdefinition → 1.500 kcal, Defizit ~510).
+   - Jetzt: Profil speichern mit geändertem Ernährungsziel/Körperdaten → automatisch an den Kunden
+     übertragen; das Kundengerät übernimmt Ziel, Geschlecht, Geburtsdatum, Größe, Gewicht,
+     Aktivität und Startdatum sofort beim nächsten Abgleich.
+   - Neuer Kunde: Ernährungsziel ist nicht mehr automatisch auf „Körperdefinition“ vorausgewählt.
+   Ernährungsregeln/Formeln unverändert.

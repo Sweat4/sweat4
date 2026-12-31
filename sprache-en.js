@@ -1204,6 +1204,7 @@ window.SW_I18N.en = {
     "Damit dein Plan wirklich zu dir passt": "So your plan really fits you",
     "Nimm dir 5–10 Minuten. Je ehrlicher deine Antworten, desto besser passt dein Plan. Alter, Geschlecht, Größe und Gewicht brauche ich – alles andere ist freiwillig.": "Take 5–10 minutes. The more honest your answers, the better your plan fits. I need your age, gender, height and weight – everything else is optional.",
     "Über dich": "About you",
+    "Ernährungswerte an {n} übertragen ✓": "Nutrition values sent to {n} ✓",
     "Pflichtangaben *": "Required *",
     "Wie alt bist du?": "How old are you?",
     "Jahre": "years",
